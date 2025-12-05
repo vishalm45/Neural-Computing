@@ -1,6 +1,6 @@
 clear; close all; clc;
 
-%% Initialize save directory and figure counter
+%% Initialise save directory and figure counter
 save_dir = 'C:\Users\Vishal\Documents\Masters\Neural';
 if ~exist(save_dir, 'dir')
     mkdir(save_dir);
@@ -8,18 +8,18 @@ end
 fprintf('Saving figures to: %s\n', save_dir);
 
 %% PART 1A: Leaky Integrate-and-Fire (LIF) SINGLE NEURON MODEL
-% Baseline parameters as specified in brief
+% Baseline parameters
 tau_m = 10;            % ms, membrane time constant
 R = 1;                 % MOhm, membrane resistance
 V_rest = -65;          % mV, resting membrane potential
-V_th = -50;            % mV, spike threshold
+V_th = -55;            % mV, spike threshold
 V_reset = -70;         % mV, reset potential after spike
 refractory_period = 5; % ms
-dt = 0.1;              % ms, time step
+dt = 0.05;              % ms, time step
 T = 100;               % ms, total simulation time
 t = 0:dt:T;            % time vector
-I_values = [0.5, 2, 5];% nA, input current values to vary
-Vth_values = [V_th, -55]; % mV, thresholds (baseline and reduced)
+I_values = [5, 10, 20];% nA, input current values to vary
+Vth_values = [V_th, -60]; % mV, thresholds
 
 fig1 = figure('Name', 'Part 1A: LIF Neuron - Membrane Potential and Spike Train', 'Position',[100 100 1200 800]);
 
@@ -122,7 +122,7 @@ legend('m','h','n'); title('Gating Variables'); grid on;
 save_figure(fig2, 'Part1B_HH_ActionPotential_Gating');
 
 % Reduced Na conductance (50%)
-gNa_red = gNa*0.5;
+gNa_red = gNa*0.25;
 V_red = -65*ones(size(time)); m_red = m; h_red = h; n_red = n;
 for i=1:length(time)-1
     Vm = V_red(i);
@@ -144,10 +144,10 @@ xlabel('Time (ms)'); ylabel('V (mV)'); legend('Normal','50% g_{Na}'); title('Na 
 save_figure(fig3, 'Part1B_HH_Reduced_Na_Conductance');
 
 %% PART 2: DENDRITES & CABLE THEORY
-L = 500e-4; diameter = 2e-4; Ra = 150; Rm = 10000; Cm = 1e-6;
-Nx = 150; dx = L/(Nx-1); lambda = sqrt(Rm*diameter/(4*Ra)); tau = Rm*Cm*1e3;
+L = 500; diameter = 7; Ra = 150; Rm = 10000; Cm = 0.01e-6;
+Nx = 150; dx = L/(Nx-1); lambda = 200; tau = 10;
 
-T = 20; dt = 0.01; Nt = round(T/dt); t_cable = 0:dt:T;
+T = 20; dt = 0.05; Nt = round(T/dt); t_cable = 0:dt:T;
 V = -65*ones(Nx,1); V_history = zeros(Nx,Nt);
 
 pulse_duration = 1; pulse_steps = round(pulse_duration/dt);
@@ -156,11 +156,12 @@ V(1:pulse_steps,1) = V(1:pulse_steps,1) + 20;
 for t_idx = 1:Nt
     V_new = V;
     for x_idx = 2:Nx-1
-        d2V_dx2 = (V(x_idx-1)-2*V(x_idx)+V(x_idx+1))/dx^2;
-        dV_dt = lambda^2*d2V_dx2 - (V(x_idx)+65)/tau;
+        d2V_dx2 = (V(x_idx-1) - 2*V(x_idx) + V(x_idx+1))/dx^2;
+        dV_dt   = (lambda^2)*d2V_dx2 - (V(x_idx) + 65)/tau;
         V_new(x_idx) = V(x_idx) + dV_dt*dt;
     end
-    V = V_new; V_history(:,t_idx) = V;
+    V = V_new;
+    V_history(:,t_idx) = V;
 end
 
 fig4 = figure('Name', 'Part 2: Cable Equation');
@@ -172,16 +173,17 @@ save_figure(fig4, 'Part2_Cable_Equation_Propagation');
 
 %% PART 3A: SMALL LIF NETWORK (5 neurons)
 num_neurons = 5; dt_net = 0.1; T_net = 500; t_net = 0:dt_net:T_net;
-W_exc = ones(num_neurons)-eye(num_neurons); W_mix = W_exc; W_mix(3:4,1:2) = -0.8;
+W_exc = 3*(ones(num_neurons)-eye(num_neurons)); W_mix = W_exc; W_mix(3:4,1:2) = -3;
 
-freq = 10; amplitude = 30; noise_sigma = 5;
-tau_m_net = 10; R_net = 1; V_rest_net = -65; V_th_net = -50; V_reset_net = -70; refractory_net = 5;
+freq = 10; amplitude = 120; noise_sigma = 40;
+tau_m_net = 10; R_net = 1; V_rest_net = -65; V_th_net = -65; V_reset_net = -70; refractory_net = 5;
 
 V_exc = V_rest_net*ones(num_neurons,length(t_net)); V_mix = V_exc;
 spikes_exc = zeros(num_neurons,length(t_net)); spikes_mix = spikes_exc;
 last_spike_exc = -Inf(1,num_neurons); last_spike_mix = last_spike_exc;
 
-Iinput = amplitude*sin(2*pi*freq*t_net/1000) + noise_sigma*randn(num_neurons,length(t_net));
+Iinput = amplitude*sin(2*pi*freq*t_net/1000) + ...
+          noise_sigma*randn(num_neurons,length(t_net)) + 30;  % +30 nA bias
 
 for k=2:length(t_net)
     for n=1:num_neurons
@@ -213,7 +215,7 @@ subplot(2,2,4); imagesc(corr(spikes_mix')); colorbar; title('Mixed Corr Matrix')
 save_figure(fig5, 'Part3A_LIF_Network_Rasters_Correlation');
 
 %% PART 3B: SYNAPTIC PLASTICITY LTP
-learning_rate = 0.01; calcium_threshold = 0.3;
+learning_rate = 0.05; calcium_threshold = 0.0;
 w = 0.5*ones(num_neurons); weights_history = zeros(num_neurons,num_neurons,length(t_net));
 
 for time_idx=1:length(t_net)
@@ -236,50 +238,127 @@ title('LTP: Neuron 1→2 Weight Evolution'); grid on;
 save_figure(fig6, 'Part3B_LTP_Weight_Evolution');
 
 %% PART 3C: COGNITIVE MODEL - Edge Detection
-horizontal = [0 0 0 1 1 1 0 0 0]'; vertical = [0 1 0 0 1 0 0 1 0]';
-patterns = [horizontal, vertical];
+% 3x3 binary patterns
+horizontal = [0 0 0;
+              1 1 1;
+              0 0 0];
 
-W_cog = [1 1 1 0 0 0 -1 -1 -1; 1 0 -1 1 0 -1 1 0 -1];
-plasticity_normal = true; plasticity_rate = 0.02;
+vertical   = [0 1 0;
+              0 1 0;
+              0 1 0];
 
-num_outputs = 2; T_cog = 100; dt_cog = 0.5; time_cog = 0:dt_cog:T_cog;
-for pattern=1:2
-    V_cog = -65*ones(num_outputs,1); spikes_cog = zeros(num_outputs,length(time_cog));
+patterns = [horizontal(:), vertical(:)];  % 9 x 2
+
+% Stronger initial feature detectors
+W_cog = 10 * [ 1 1 1 0 0 0 -1 -1 -1;   % row 1: horizontal detector
+              1 0 -1 1 0 -1 1 0 -1 ]; % row 2: vertical detector
+
+plasticity_rate  = 0.05;
+plasticity_normal = true;    % normal condition
+
+% LIF-like parameters for detectors
+num_outputs = 2;
+V_rest_cog  = -65;
+V_th_cog    = -65;           
+V_reset_cog = -70;
+tau_m_cog   = 10;
+refr_cog    = 5;             % ms
+
+T_cog   = 500;               % longer run
+dt_cog  = 1;                 % ms
+time_cog = 0:dt_cog:T_cog;
+
+for pattern = 1:2
+    V_cog   = V_rest_cog * ones(num_outputs,1);
+    spikes_cog = zeros(num_outputs, length(time_cog));
     last_spike_cog = -Inf(1,num_outputs);
-    
-    for t_idx=2:length(time_cog)
-        I_syn = W_cog * patterns(:,pattern);
-        for n=1:num_outputs
-            if time_cog(t_idx)-last_spike_cog(n)>5
-                dV = (-(V_cog(n)+65) + I_syn(n))/10*dt_cog;
+
+    for t_idx = 2:length(time_cog)
+        I_syn = W_cog * patterns(:,pattern);  % constant drive from pattern
+        for n = 1:num_outputs
+            if time_cog(t_idx) - last_spike_cog(n) <= refr_cog
+                V_cog(n) = V_reset_cog;
+            else
+                dV = (-(V_cog(n) - V_rest_cog) + I_syn(n))/tau_m_cog * dt_cog;
                 V_cog(n) = V_cog(n) + dV;
-                if V_cog(n)>=-50
-                    spikes_cog(n,t_idx)=1; V_cog(n)=-70; last_spike_cog(n)=time_cog(t_idx);
-                    if plasticity_normal, W_cog(n,:)=W_cog(n,:)+plasticity_rate*patterns(:,pattern)'; end
+                if V_cog(n) >= V_th_cog
+                    spikes_cog(n,t_idx) = 1;
+                    V_cog(n) = V_reset_cog;
+                    last_spike_cog(n) = time_cog(t_idx);
+                    if plasticity_normal
+                        W_cog(n,:) = W_cog(n,:) + plasticity_rate * patterns(:,pattern)';
+                    end
                 end
-            else, V_cog(n)=-70; end
+            end
         end
     end
-    
-    fig_cog = figure('Position',[200 200 600 400]);
-    for n=1:num_outputs
-        st = time_cog(spikes_cog(n,:)==1); plot(st,n*ones(size(st)),'ks','MarkerSize',12); hold on;
+
+    fig_cog = figure('Name',sprintf('Part 3C: Pattern %d (Normal)',pattern),...
+                     'Position',[200 200 600 400]);
+    hold on;
+    for n = 1:num_outputs
+        st = time_cog(spikes_cog(n,:) == 1);
+        plot(st, n*ones(size(st)), 'ks', 'MarkerSize', 8);
     end
-    xlabel('Time (ms)'); ylabel('Detector'); yticks(1:2); yticklabels({'Horizontal','Vertical'});
+    xlabel('Time (ms)'); ylabel('Detector');
+    yticks(1:2); yticklabels({'Horizontal','Vertical'});
     if pattern == 1
         pattern_name = 'Horizontal';
     else
         pattern_name = 'Vertical';
     end
-title(sprintf('Edge Detection: %s Pattern', pattern_name));
-grid on;
-
-    save_figure(fig_cog, sprintf('Part3C_EdgeDetection_Pattern%d',pattern));
+    title(sprintf('Edge Detection (Normal): %s Pattern', pattern_name));
+    grid on;
+    save_figure(fig_cog, sprintf('Part3C_EdgeDetection_Normal_Pattern%d',pattern));
 end
 
-fprintf('\n=== ALL FIGURES SAVED SUCCESSFULLY ===\n');
+% Disease condition: impaired plasticity and weaker weights
+W_cog_disease = 2 * W_cog;     % weaker overall
+plasticity_normal = false;
 
-%% NESTED HELPER FUNCTION - Place at end of script
+for pattern = 1:2
+    V_cog   = V_rest_cog * ones(num_outputs,1);
+    spikes_cog = zeros(num_outputs, length(time_cog));
+    last_spike_cog = -Inf(1,num_outputs);
+
+    for t_idx = 2:length(time_cog)
+        I_syn = W_cog_disease * patterns(:,pattern);
+        for n = 1:num_outputs
+            if time_cog(t_idx) - last_spike_cog(n) <= refr_cog
+                V_cog(n) = V_reset_cog;
+            else
+                dV = (-(V_cog(n) - V_rest_cog) + I_syn(n))/tau_m_cog * dt_cog;
+                V_cog(n) = V_cog(n) + dV;
+                if V_cog(n) >= V_th_cog
+                    spikes_cog(n,t_idx) = 1;
+                    V_cog(n) = V_reset_cog;
+                    last_spike_cog(n) = time_cog(t_idx);
+                    % no plasticity update in disease
+                end
+            end
+        end
+    end
+
+    fig_cog_d = figure('Name',sprintf('Part 3C: Pattern %d (Disease)',pattern),...
+                       'Position',[200 200 600 400]);
+    hold on;
+    for n = 1:num_outputs
+        st = time_cog(spikes_cog(n,:) == 1);
+        plot(st, n*ones(size(st)), 'rs', 'MarkerSize', 8);
+    end
+    xlabel('Time (ms)'); ylabel('Detector');
+    yticks(1:2); yticklabels({'Horizontal','Vertical'});
+    if pattern == 1
+        pattern_name = 'Horizontal';
+    else
+        pattern_name = 'Vertical';
+    end
+    title(sprintf('Edge Detection (Disease): %s Pattern', pattern_name));
+    grid on;
+    save_figure(fig_cog_d, sprintf('Part3C_EdgeDetection_Disease_Pattern%d',pattern));
+end
+
+%% SAVING TO PNG HELPER FUNCTION
 function filename = save_figure(fig_handle, description)
     persistent fig_count;
     if isempty(fig_count), fig_count = 1; end
